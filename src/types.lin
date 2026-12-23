@@ -1,0 +1,154 @@
+//! Public value types, options, limits, and the `@NoGC` bit-matrix reader.
+
+/// QR Code error correction level (ISO/IEC 18004).
+pub enum EcLevel {
+	/// Recovers about 7% of codewords.
+	L
+	/// Recovers about 15% of codewords.
+	M
+	/// Recovers about 25% of codewords.
+	Q
+	/// Recovers about 30% of codewords.
+	H
+}
+
+def EcLevel: ToString {
+	/// Returns the canonical single-letter level name (`"L"`, `"M"`, `"Q"`, `"H"`).
+	pub fun ToString(self) -> String {
+		match self {
+			.L => "L"
+			.M => "M"
+			.Q => "Q"
+			.H => "H"
+		}
+	}
+}
+
+/// Maps an error correction level to its compact table index (0=L, 1=M, 2=Q, 3=H).
+@NoGC
+pub fun EcLevelIndex(level: EcLevel) -> I64 {
+	match level {
+		.L => 0
+		.M => 1
+		.Q => 2
+		.H => 3
+	}
+}
+
+/// Maps an error correction level to its 2-bit format-information value.
+@NoGC
+pub fun EcLevelFormatBits(level: EcLevel) -> I64 {
+	match level {
+		.L => 1
+		.M => 0
+		.Q => 3
+		.H => 2
+	}
+}
+
+/// QR segment encoding mode (auto picks the most compact single mode for the payload).
+pub enum QrMode {
+	/// Choose Numeric, Alphanumeric, or Byte automatically from the data.
+	Auto
+	/// Decimal digits only (`0`-`9`), 10 bits per 3 digits.
+	Numeric
+	/// ISO alphanumeric set (`0-9 A-Z space $%*+-./:`), 11 bits per pair.
+	Alphanumeric
+	/// Raw UTF-8 byte payload, 8 bits per byte.
+	Byte
+}
+
+def QrMode: ToString {
+	/// Returns the canonical lowercase mode name.
+	pub fun ToString(self) -> String {
+		match self {
+			.Auto => "auto"
+			.Numeric => "numeric"
+			.Alphanumeric => "alphanumeric"
+			.Byte => "byte"
+		}
+	}
+}
+
+/// Tunable QR encoder options. Every field has a default so literals stay forwards-compatible.
+pub struct QrOptions {
+	/// Error correction level (default `.M`).
+	pub ecLevel: EcLevel = .M
+	/// Segment mode (default `.Auto`: most compact single mode for the payload).
+	pub mode: QrMode = .Auto
+	/// Fixed version `1..40`, or `0` to pick the smallest version that fits (default `0`).
+	pub version: I64 = 0
+	/// Fixed mask `0..7`, or `-1` to score all 8 masks and choose the lowest penalty (default `-1`).
+	pub mask: I64 = -1
+}
+
+def QrOptions {
+	/// Returns default options (level M, auto mode, auto version, auto mask).
+	pub fun Default() -> QrOptions {
+		QrOptions{}
+	}
+}
+
+/// Maximum rendered edge length in pixels for `ToSvg` / `ToRgba` (4096).
+pub const MAX_RENDER_DIM: I64 = 4096
+
+/// Maximum rendered pixel budget (`MAX_RENDER_DIM * MAX_RENDER_DIM` = 16,777,216).
+pub const MAX_RENDER_PIXELS: I64 = 16777216
+
+/// Immutable QR module matrix. Dark modules are `1`; coordinates are 0-based with `(0,0)` top-left.
+pub struct BitMatrix {
+	/// Matrix side length in modules (`version * 4 + 17`).
+	pub size: I64
+	/// QR Code version `1..40`.
+	pub version: I64
+	/// Mask pattern `0..7` used for the final symbol.
+	pub mask: I64
+	/// Error correction level of the symbol.
+	pub ecLevel: EcLevel
+	bits: List[U8]
+}
+
+def BitMatrix {
+	/// Returns `true` when module `(x, y)` is dark; out-of-bounds coordinates are light (`false`).
+	@NoGC
+	pub fun Get(self, x: I64, y: I64) -> Bool {
+		if x < 0 || y < 0 || x >= self.size || y >= self.size { return false }
+		self.bits[y * self.size + x] != 0 as U8
+	}
+
+	/// Returns the matrix side length in modules (`21..177`).
+	@NoGC
+	pub fun Size(self) -> I64 {
+		self.size
+	}
+
+	/// Returns the QR version (`1..40`).
+	@NoGC
+	pub fun Version(self) -> I64 {
+		self.version
+	}
+
+	/// Returns the mask pattern (`0..7`).
+	@NoGC
+	pub fun Mask(self) -> I64 {
+		self.mask
+	}
+
+	/// Returns the error correction level.
+	@NoGC
+	pub fun EcLevel(self) -> EcLevel {
+		self.ecLevel
+	}
+
+	/// Returns a row-major copy of the module bitmap (`1` = dark, `0` = light).
+	pub fun ToBytes(self) -> List[U8] {
+		let n = self.bits.Len()
+		let out = List[U8].WithCapacity(n)
+		var i: I64 = 0
+		for i < n {
+			out.Push(self.bits[i])
+			i += 1
+		}
+		out
+	}
+}

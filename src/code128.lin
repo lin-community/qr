@@ -1,0 +1,193 @@
+//! Code128 Set B / Set C one-dimensional barcode encoder with modulo-103 checksum.
+//!
+//! Output is a quiet-zone padded module row (`1` = bar, `0` = space). The symbol patterns are
+//! ISO/IEC 15417 facts stored in a read-only `.rodata` `Slice[U16]` (never a mutable `Array`).
+
+/// Code128 quiet zone in modules on each side (10 modules per ISO/IEC 15417).
+pub const CODE128_QUIET_ZONE: I64 = 10
+
+/// Full 13-module Code128 stop pattern (`1100011101011`).
+pub const CODE128_STOP: U16 = 6379 as U16
+
+pub const CODE128_CODES: Slice[U16] = [1740 as U16, 1644 as U16, 1638 as U16, 1176 as U16, 1164 as U16, 1100 as U16, 1224 as U16, 1220 as U16, 1124 as U16, 1608 as U16, 1604 as U16, 1572 as U16, 1436 as U16, 1244 as U16, 1230 as U16, 1484 as U16, 1260 as U16, 1254 as U16, 1650 as U16, 1628 as U16, 1614 as U16, 1764 as U16, 1652 as U16, 1902 as U16, 1868 as U16, 1836 as U16, 1830 as U16, 1892 as U16, 1844 as U16, 1842 as U16, 1752 as U16, 1734 as U16, 1590 as U16, 1304 as U16, 1112 as U16, 1094 as U16, 1416 as U16, 1128 as U16, 1122 as U16, 1672 as U16, 1576 as U16, 1570 as U16, 1464 as U16, 1422 as U16, 1134 as U16, 1496 as U16, 1478 as U16, 1142 as U16, 1910 as U16, 1678 as U16, 1582 as U16, 1768 as U16, 1762 as U16, 1774 as U16, 1880 as U16, 1862 as U16, 1814 as U16, 1896 as U16, 1890 as U16, 1818 as U16, 1914 as U16, 1602 as U16, 1930 as U16, 1328 as U16, 1292 as U16, 1200 as U16, 1158 as U16, 1068 as U16, 1062 as U16, 1424 as U16, 1412 as U16, 1232 as U16, 1218 as U16, 1076 as U16, 1074 as U16, 1554 as U16, 1616 as U16, 1978 as U16, 1556 as U16, 1146 as U16, 1340 as U16, 1212 as U16, 1182 as U16, 1508 as U16, 1268 as U16, 1266 as U16, 1956 as U16, 1940 as U16, 1938 as U16, 1758 as U16, 1782 as U16, 1974 as U16, 1400 as U16, 1310 as U16, 1118 as U16, 1512 as U16, 1506 as U16, 1960 as U16, 1954 as U16, 1502 as U16, 1518 as U16, 1886 as U16, 1966 as U16, 1668 as U16, 1680 as U16, 1692 as U16]
+
+/// Encoded Code128 symbol row, including 10-module quiet zones on both sides.
+pub struct Code128Bars {
+	/// Full module row (`1` = dark bar, `0` = light space), quiet zones included.
+	pub modules: List[U8]
+	/// Total module width (`symbolModules + 2 * quietZone`).
+	pub width: I64
+	/// Symbol modules excluding quiet zones.
+	pub symbolModules: I64
+	/// Quiet zone modules on each side (always 10 for encoded symbols).
+	pub quietZone: I64 = 10
+	/// Modulo-103 checksum symbol value (`0..102`).
+	pub checksum: I64
+	/// `true` when the data symbols used Set C.
+	pub usedSetC: Bool
+}
+
+def Code128Bars {
+	/// Returns `true` when module `x` is a dark bar (out-of-bounds is light).
+	@NoGC
+	pub fun Get(self, x: I64) -> Bool {
+		if x < 0 || x >= self.width { return false }
+		self.modules[x] != 0 as U8
+	}
+
+	/// Returns the total module width including both quiet zones.
+	@NoGC
+	pub fun Width(self) -> I64 {
+		self.width
+	}
+
+	/// Returns the symbol width excluding both quiet zones.
+	@NoGC
+	pub fun SymbolWidth(self) -> I64 {
+		self.symbolModules
+	}
+
+	/// Renders the full row (including quiet zones) as one-character-per-module ASCII.
+	pub fun ToAscii(self) -> String {
+		let sb = StringBuilder.WithCapacity(self.width)
+		var i: I64 = 0
+		for i < self.width {
+			if self.modules[i] != 0 as U8 {
+				sb.AppendByte(b'#')
+			} else {
+				sb.AppendByte(b' ')
+			}
+			i += 1
+		}
+		sb.Build()
+	}
+}
+
+fun IsAllDigits(text: String) -> Bool {
+	let bs = text.Bytes()
+	if bs.Len() == 0 { return false }
+	var i: I64 = 0
+	for i < bs.Len() {
+		let b = bs[i]
+		if b < b'0' || b > b'9' { return false }
+		i += 1
+	}
+	true
+}
+
+fun ValidateCode128Text(text: String) -> Unit ! QrError {
+	let bs = text.Bytes()
+	if bs.Len() == 0 {
+		return .Err(QrError.InvalidCode128("qr: code128 input is empty"))
+	}
+	var i: I64 = 0
+	for i < bs.Len() {
+		let b = bs[i]
+		if b < 0x20 as U8 || b > 0x7F as U8 {
+			return .Err(QrError.InvalidCode128("qr: code128 input must be printable ASCII 0x20..0x7F"))
+		}
+		i += 1
+	}
+	.Ok(.())
+}
+
+fun EncodeCode128Mode(text: String, forceSetC: I64) -> Code128Bars ! QrError {
+	match ValidateCode128Text(text) {
+		.Ok(_) => {}
+		.Err(e) => return .Err(e)
+	}
+	let bs = text.Bytes()
+	let n = bs.Len()
+	let allDigits = IsAllDigits(text)
+	let useC = if forceSetC > 0 {
+		true
+	} else if forceSetC == 0 {
+		false
+	} else {
+		allDigits && n % 2 == 0
+	}
+	if useC && (!allDigits || n % 2 != 0) {
+		return .Err(QrError.InvalidCode128("qr: code128 Set C requires an even number of digits"))
+	}
+	let symbols = List[I64].WithCapacity(n + 3)
+	var start: I64 = 0
+	if useC {
+		start = 105
+		symbols.Push(start)
+		var i: I64 = 0
+		for i + 2 <= n {
+			let val = (bs[i] - b'0') as I64 * 10 + (bs[i + 1] - b'0') as I64
+			symbols.Push(val)
+			i += 2
+		}
+	} else {
+		start = 104
+		symbols.Push(start)
+		var i: I64 = 0
+		for i < n {
+			symbols.Push((bs[i] - 0x20 as U8) as I64)
+			i += 1
+		}
+	}
+	// Modulo-103 checksum: start value + position * data code (positions start at 1).
+	var checksum = start
+	var k: I64 = 1
+	for k < symbols.Len() {
+		checksum = (checksum + k * symbols[k]) % 103
+		k += 1
+	}
+	symbols.Push(checksum)
+	let totalSymbols = symbols.Len()
+	let modules = List[U8].WithCapacity(CODE128_QUIET_ZONE * 2 + totalSymbols * 11 + 13)
+	var q: I64 = 0
+	for q < CODE128_QUIET_ZONE {
+		modules.Push(0 as U8)
+		q += 1
+	}
+	var s: I64 = 0
+	for s < symbols.Len() {
+		let pattern = CODE128_CODES[symbols[s] as I64] as I64
+		var bit: I64 = 10
+		for bit >= 0 {
+			modules.Push((pattern >> bit & 1) as U8)
+			bit -= 1
+		}
+		s += 1
+	}
+	let stop = CODE128_STOP as I64
+	var sb: I64 = 12
+	for sb >= 0 {
+		modules.Push((stop >> sb & 1) as U8)
+		sb -= 1
+	}
+	q = 0
+	for q < CODE128_QUIET_ZONE {
+		modules.Push(0 as U8)
+		q += 1
+	}
+	let width = modules.Len()
+	.Ok(Code128Bars{
+		modules: modules
+		width: width
+		symbolModules: width - CODE128_QUIET_ZONE * 2
+		quietZone: CODE128_QUIET_ZONE
+		checksum: checksum
+		usedSetC: useC
+	})
+}
+
+/// Encodes `text` using the most compact supported set: Set C for even-length all-digit input,
+/// Set B otherwise. Rejects empty, control-character, and non-ASCII input.
+pub fun EncodeCode128(text: String) -> Code128Bars ! QrError {
+	EncodeCode128Mode(text, -1)
+}
+
+/// Encodes `text` explicitly in Code128 Set B (printable ASCII 0x20..0x7F).
+pub fun EncodeCode128SetB(text: String) -> Code128Bars ! QrError {
+	EncodeCode128Mode(text, 0)
+}
+
+/// Encodes `text` explicitly in Code128 Set C (even number of decimal digits).
+pub fun EncodeCode128SetC(text: String) -> Code128Bars ! QrError {
+	EncodeCode128Mode(text, 1)
+}

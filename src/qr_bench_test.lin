@@ -1,0 +1,168 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+fun BenchBytes(s: String) -> List[U8] {
+	let out = List[U8].WithCapacity(s.Len())
+	out.AppendSlice(s.Bytes())
+	out
+}
+
+fun BenchBuildPayload(prefix: String, length: I64, salt: I64) -> String {
+	let sb = StringBuilder.WithCapacity(length)
+	sb.Append(prefix)
+	var i: I64 = 0
+	for sb.Len() < length {
+		let n = (i * 37 + salt * 101 + 17) % 36
+		if n < 10 {
+			sb.AppendByte((b'0' as I64 + n) as U8)
+		} else {
+			sb.AppendByte((b'A' as I64 + n - 10) as U8)
+		}
+		if sb.Len() < length && i % 7 == 0 {
+			sb.AppendByte(b'-')
+		}
+		i += 1
+	}
+	sb.Build()
+}
+
+fun BenchPayloadList(count: I64, length: I64, prefix: String) -> List[List[U8]] {
+	let out = List[List[U8]].WithCapacity(count)
+	var i: I64 = 0
+	for i < count {
+		let s = BenchBuildPayload(prefix, length, i + 1)
+		out.Push(BenchBytes(s))
+		i += 1
+	}
+	out
+}
+
+@Bench
+fun BenchEncodeQrV4Medium(b: ^testing.Bench) {
+	let payloads = BenchPayloadList(4, 48, "https://lin-lang.dev/qr/")
+	let opts = QrOptions{
+		ecLevel: .M
+		mode: .Byte
+		version: 4
+		mask: -1
+	}
+	b.SetBytes(48)
+	let counter: List[I64] = [0]
+	let sink: List[I64] = [0]
+	b.Iter(() => {
+		let idx = counter[0] % 4
+		let pl = payloads[idx]
+		let m = match EncodeQr(pl.AsSlice(), opts) {
+			.Ok(x) => x
+			.Err(e) => panic ("bench EncodeQrV4Medium failed: " + e.ToString())
+		}
+		let dark = if m.Get(0, 0) { 1 as I64 } else { 0 as I64 }
+		b.Keep(m.Size() + m.Mask() + dark)
+		sink.Set(0, sink[0] + m.Size() + m.Mask() + dark)
+		counter.Set(0, counter[0] + 1)
+	})
+	if sink[0] <= 0 {
+		panic "bench EncodeQrV4Medium sink was not consumed"
+	}
+	b.Keep(sink[0])
+}
+
+@Bench
+fun BenchEncodeQrV10High(b: ^testing.Bench) {
+	let payloads = BenchPayloadList(4, 110, "https://lin-lang.dev/qr/v10/")
+	let opts = QrOptions{
+		ecLevel: .H
+		mode: .Byte
+		version: 10
+		mask: -1
+	}
+	b.SetBytes(110)
+	let counter: List[I64] = [0]
+	let sink: List[I64] = [0]
+	b.Iter(() => {
+		let idx = counter[0] % 4
+		let pl = payloads[idx]
+		let m = match EncodeQr(pl.AsSlice(), opts) {
+			.Ok(x) => x
+			.Err(e) => panic ("bench EncodeQrV10High failed: " + e.ToString())
+		}
+		let dark = if m.Get(0, 0) { 1 as I64 } else { 0 as I64 }
+		b.Keep(m.Size() + m.Mask() + dark)
+		sink.Set(0, sink[0] + m.Size() + m.Mask() + dark)
+		counter.Set(0, counter[0] + 1)
+	})
+	if sink[0] <= 0 {
+		panic "bench EncodeQrV10High sink was not consumed"
+	}
+	b.Keep(sink[0])
+}
+
+@Bench
+fun BenchEncodeCode128(b: ^testing.Bench) {
+	let texts: List[String] = ["1234567890", "HELLO-WORLD-128", "LIN-COMMUNITY-QR", "9876543210987654"]
+	let totalChars: I64 = 10 + 15 + 16 + 16
+	b.SetBytes(totalChars / 4)
+	let counter: List[I64] = [0]
+	let sink: List[I64] = [0]
+	b.Iter(() => {
+		let idx = counter[0] % 4
+		let text = texts[idx]
+		let bars = match EncodeCode128(text) {
+			.Ok(x) => x
+			.Err(e) => panic ("bench EncodeCode128 failed: " + e.ToString())
+		}
+		let sample = if bars.Get(10) { 1 as I64 } else { 0 as I64 }
+		b.Keep(bars.width + bars.checksum + sample)
+		sink.Set(0, sink[0] + bars.width + bars.checksum + sample)
+		counter.Set(0, counter[0] + 1)
+	})
+	if sink[0] <= 0 {
+		panic "bench EncodeCode128 sink was not consumed"
+	}
+	b.Keep(sink[0])
+}
+
+@Bench
+fun BenchQrToRgbaScale4(b: ^testing.Bench) {
+	let payloads = BenchPayloadList(4, 48, "https://lin-lang.dev/qr/")
+	let matrices = List[BitMatrix].WithCapacity(4)
+	let opts = QrOptions{
+		ecLevel: .M
+		mode: .Byte
+		version: 4
+		mask: -1
+	}
+	var i: I64 = 0
+	for i < 4 {
+		let pl = payloads[i]
+		let m = match EncodeQr(pl.AsSlice(), opts) {
+			.Ok(x) => x
+			.Err(e) => panic ("bench QrToRgbaScale4 setup failed: " + e.ToString())
+		}
+		matrices.Push(m)
+		i += 1
+	}
+	let probe = matrices[0]
+	let dim = (probe.Size() + 8) * 4
+	b.SetBytes(dim * dim * 4)
+	let counter: List[I64] = [0]
+	let sink: List[I64] = [0]
+	b.Iter(() => {
+		let idx = counter[0] % 4
+		let m = matrices[idx]
+		let rgba = match ToRgba(m, 4, 4, 0x000000FF as U32, 0xFFFFFFFF as U32) {
+			.Ok(px) => px
+			.Err(e) => panic ("bench QrToRgbaScale4 failed: " + e.ToString())
+		}
+		let first = rgba[0] as I64
+		let last = rgba[rgba.Len() - 1] as I64
+		b.Keep(rgba.Len() + first + last)
+		sink.Set(0, sink[0] + rgba.Len() + first + last)
+		counter.Set(0, counter[0] + 1)
+	})
+	if sink[0] <= 0 {
+		panic "bench QrToRgbaScale4 sink was not consumed"
+	}
+	b.Keep(sink[0])
+}

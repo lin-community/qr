@@ -1,0 +1,59 @@
+//! Static ISO/IEC 18004 capacity, error-correction block, and alignment tables.
+//!
+//! All tables are read-only `.rodata` `Slice` constants (never top-level `Array`) so they are
+//! `@NoGC`-safe, shared across coroutines without locks, and never copied into hot loops.
+
+/// Maximum supported QR Code Model 2 version.
+pub const MAX_VERSION: I64 = 40
+/// Number of supported error correction levels.
+pub const EC_LEVEL_COUNT: I64 = 4
+/// Maximum number of alignment pattern centers per axis (version 40).
+pub const MAX_ALIGN_COUNT: I64 = 7
+
+pub const ECC_CODEWORDS_PER_BLOCK: Slice[U8] = [7 as U8, 10 as U8, 15 as U8, 20 as U8, 26 as U8, 18 as U8, 20 as U8, 24 as U8, 30 as U8, 18 as U8, 20 as U8, 24 as U8, 26 as U8, 30 as U8, 22 as U8, 24 as U8, 28 as U8, 30 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 30 as U8, 30 as U8, 26 as U8, 28 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 10 as U8, 16 as U8, 26 as U8, 18 as U8, 24 as U8, 16 as U8, 18 as U8, 22 as U8, 22 as U8, 26 as U8, 30 as U8, 22 as U8, 22 as U8, 24 as U8, 24 as U8, 28 as U8, 28 as U8, 26 as U8, 26 as U8, 26 as U8, 26 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 28 as U8, 13 as U8, 22 as U8, 18 as U8, 26 as U8, 18 as U8, 24 as U8, 18 as U8, 22 as U8, 20 as U8, 24 as U8, 28 as U8, 26 as U8, 24 as U8, 20 as U8, 30 as U8, 24 as U8, 28 as U8, 28 as U8, 26 as U8, 30 as U8, 28 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 28 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 17 as U8, 28 as U8, 22 as U8, 16 as U8, 22 as U8, 28 as U8, 26 as U8, 26 as U8, 24 as U8, 28 as U8, 24 as U8, 28 as U8, 22 as U8, 24 as U8, 24 as U8, 30 as U8, 28 as U8, 28 as U8, 26 as U8, 28 as U8, 30 as U8, 24 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8, 30 as U8]
+
+pub const NUM_ERROR_CORRECTION_BLOCKS: Slice[U8] = [1 as U8, 1 as U8, 1 as U8, 1 as U8, 1 as U8, 2 as U8, 2 as U8, 2 as U8, 2 as U8, 4 as U8, 4 as U8, 4 as U8, 4 as U8, 4 as U8, 6 as U8, 6 as U8, 6 as U8, 6 as U8, 7 as U8, 8 as U8, 8 as U8, 9 as U8, 9 as U8, 10 as U8, 12 as U8, 12 as U8, 12 as U8, 13 as U8, 14 as U8, 15 as U8, 16 as U8, 17 as U8, 18 as U8, 19 as U8, 19 as U8, 20 as U8, 21 as U8, 22 as U8, 24 as U8, 25 as U8, 1 as U8, 1 as U8, 1 as U8, 2 as U8, 2 as U8, 4 as U8, 4 as U8, 4 as U8, 5 as U8, 5 as U8, 5 as U8, 8 as U8, 9 as U8, 9 as U8, 10 as U8, 10 as U8, 11 as U8, 13 as U8, 14 as U8, 16 as U8, 17 as U8, 17 as U8, 18 as U8, 20 as U8, 21 as U8, 23 as U8, 25 as U8, 26 as U8, 28 as U8, 29 as U8, 31 as U8, 33 as U8, 35 as U8, 37 as U8, 38 as U8, 40 as U8, 43 as U8, 45 as U8, 47 as U8, 49 as U8, 1 as U8, 1 as U8, 2 as U8, 2 as U8, 4 as U8, 4 as U8, 6 as U8, 6 as U8, 8 as U8, 8 as U8, 8 as U8, 10 as U8, 12 as U8, 16 as U8, 12 as U8, 17 as U8, 16 as U8, 18 as U8, 21 as U8, 20 as U8, 23 as U8, 23 as U8, 25 as U8, 27 as U8, 29 as U8, 34 as U8, 34 as U8, 35 as U8, 38 as U8, 40 as U8, 43 as U8, 45 as U8, 48 as U8, 51 as U8, 53 as U8, 56 as U8, 59 as U8, 62 as U8, 65 as U8, 68 as U8, 1 as U8, 1 as U8, 2 as U8, 4 as U8, 4 as U8, 4 as U8, 5 as U8, 6 as U8, 8 as U8, 8 as U8, 11 as U8, 11 as U8, 16 as U8, 16 as U8, 18 as U8, 16 as U8, 19 as U8, 21 as U8, 25 as U8, 25 as U8, 25 as U8, 34 as U8, 30 as U8, 32 as U8, 35 as U8, 37 as U8, 40 as U8, 42 as U8, 45 as U8, 48 as U8, 51 as U8, 54 as U8, 57 as U8, 60 as U8, 63 as U8, 66 as U8, 70 as U8, 74 as U8, 77 as U8, 81 as U8]
+
+pub const ALIGN_COUNTS: Slice[U8] = [0 as U8, 2 as U8, 2 as U8, 2 as U8, 2 as U8, 2 as U8, 3 as U8, 3 as U8, 3 as U8, 3 as U8, 3 as U8, 3 as U8, 3 as U8, 4 as U8, 4 as U8, 4 as U8, 4 as U8, 4 as U8, 4 as U8, 4 as U8, 5 as U8, 5 as U8, 5 as U8, 5 as U8, 5 as U8, 5 as U8, 5 as U8, 6 as U8, 6 as U8, 6 as U8, 6 as U8, 6 as U8, 6 as U8, 6 as U8, 7 as U8, 7 as U8, 7 as U8, 7 as U8, 7 as U8, 7 as U8]
+
+pub const ALIGN_POSITIONS: Slice[U8] = [0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 18 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 22 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 34 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 22 as U8, 38 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 24 as U8, 42 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 46 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 28 as U8, 50 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 54 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 32 as U8, 58 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 34 as U8, 62 as U8, 0 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 46 as U8, 66 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 48 as U8, 70 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 50 as U8, 74 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 54 as U8, 78 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 56 as U8, 82 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 58 as U8, 86 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 34 as U8, 62 as U8, 90 as U8, 0 as U8, 0 as U8, 0 as U8, 6 as U8, 28 as U8, 50 as U8, 72 as U8, 94 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 50 as U8, 74 as U8, 98 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 54 as U8, 78 as U8, 102 as U8, 0 as U8, 0 as U8, 6 as U8, 28 as U8, 54 as U8, 80 as U8, 106 as U8, 0 as U8, 0 as U8, 6 as U8, 32 as U8, 58 as U8, 84 as U8, 110 as U8, 0 as U8, 0 as U8, 6 as U8, 30 as U8, 58 as U8, 86 as U8, 114 as U8, 0 as U8, 0 as U8, 6 as U8, 34 as U8, 62 as U8, 90 as U8, 118 as U8, 0 as U8, 0 as U8, 6 as U8, 26 as U8, 50 as U8, 74 as U8, 98 as U8, 122 as U8, 0 as U8, 6 as U8, 30 as U8, 54 as U8, 78 as U8, 102 as U8, 126 as U8, 0 as U8, 6 as U8, 26 as U8, 52 as U8, 78 as U8, 104 as U8, 130 as U8, 0 as U8, 6 as U8, 30 as U8, 56 as U8, 82 as U8, 108 as U8, 134 as U8, 0 as U8, 6 as U8, 34 as U8, 60 as U8, 86 as U8, 112 as U8, 138 as U8, 0 as U8, 6 as U8, 30 as U8, 58 as U8, 86 as U8, 114 as U8, 142 as U8, 0 as U8, 6 as U8, 34 as U8, 62 as U8, 90 as U8, 118 as U8, 146 as U8, 0 as U8, 6 as U8, 30 as U8, 54 as U8, 78 as U8, 102 as U8, 126 as U8, 150 as U8, 6 as U8, 24 as U8, 50 as U8, 76 as U8, 102 as U8, 128 as U8, 154 as U8, 6 as U8, 28 as U8, 54 as U8, 80 as U8, 106 as U8, 132 as U8, 158 as U8, 6 as U8, 32 as U8, 58 as U8, 84 as U8, 110 as U8, 136 as U8, 162 as U8, 6 as U8, 26 as U8, 54 as U8, 82 as U8, 110 as U8, 138 as U8, 166 as U8, 6 as U8, 30 as U8, 58 as U8, 86 as U8, 114 as U8, 142 as U8, 170 as U8]
+
+pub const TOTAL_CODEWORDS: Slice[U16] = [26 as U16, 44 as U16, 70 as U16, 100 as U16, 134 as U16, 172 as U16, 196 as U16, 242 as U16, 292 as U16, 346 as U16, 404 as U16, 466 as U16, 532 as U16, 581 as U16, 655 as U16, 733 as U16, 815 as U16, 901 as U16, 991 as U16, 1085 as U16, 1156 as U16, 1258 as U16, 1364 as U16, 1474 as U16, 1588 as U16, 1706 as U16, 1828 as U16, 1921 as U16, 2051 as U16, 2185 as U16, 2323 as U16, 2465 as U16, 2611 as U16, 2761 as U16, 2876 as U16, 3034 as U16, 3196 as U16, 3362 as U16, 3532 as U16, 3706 as U16]
+
+pub const DATA_CODEWORDS: Slice[U16] = [19 as U16, 34 as U16, 55 as U16, 80 as U16, 108 as U16, 136 as U16, 156 as U16, 194 as U16, 232 as U16, 274 as U16, 324 as U16, 370 as U16, 428 as U16, 461 as U16, 523 as U16, 589 as U16, 647 as U16, 721 as U16, 795 as U16, 861 as U16, 932 as U16, 1006 as U16, 1094 as U16, 1174 as U16, 1276 as U16, 1370 as U16, 1468 as U16, 1531 as U16, 1631 as U16, 1735 as U16, 1843 as U16, 1955 as U16, 2071 as U16, 2191 as U16, 2306 as U16, 2434 as U16, 2566 as U16, 2702 as U16, 2812 as U16, 2956 as U16, 16 as U16, 28 as U16, 44 as U16, 64 as U16, 86 as U16, 108 as U16, 124 as U16, 154 as U16, 182 as U16, 216 as U16, 254 as U16, 290 as U16, 334 as U16, 365 as U16, 415 as U16, 453 as U16, 507 as U16, 563 as U16, 627 as U16, 669 as U16, 714 as U16, 782 as U16, 860 as U16, 914 as U16, 1000 as U16, 1062 as U16, 1128 as U16, 1193 as U16, 1267 as U16, 1373 as U16, 1455 as U16, 1541 as U16, 1631 as U16, 1725 as U16, 1812 as U16, 1914 as U16, 1992 as U16, 2102 as U16, 2216 as U16, 2334 as U16, 13 as U16, 22 as U16, 34 as U16, 48 as U16, 62 as U16, 76 as U16, 88 as U16, 110 as U16, 132 as U16, 154 as U16, 180 as U16, 206 as U16, 244 as U16, 261 as U16, 295 as U16, 325 as U16, 367 as U16, 397 as U16, 445 as U16, 485 as U16, 512 as U16, 568 as U16, 614 as U16, 664 as U16, 718 as U16, 754 as U16, 808 as U16, 871 as U16, 911 as U16, 985 as U16, 1033 as U16, 1115 as U16, 1171 as U16, 1231 as U16, 1286 as U16, 1354 as U16, 1426 as U16, 1502 as U16, 1582 as U16, 1666 as U16, 9 as U16, 16 as U16, 26 as U16, 36 as U16, 46 as U16, 60 as U16, 66 as U16, 86 as U16, 100 as U16, 122 as U16, 140 as U16, 158 as U16, 180 as U16, 197 as U16, 223 as U16, 253 as U16, 283 as U16, 313 as U16, 341 as U16, 385 as U16, 406 as U16, 442 as U16, 464 as U16, 514 as U16, 538 as U16, 596 as U16, 628 as U16, 661 as U16, 701 as U16, 745 as U16, 793 as U16, 845 as U16, 901 as U16, 961 as U16, 986 as U16, 1054 as U16, 1096 as U16, 1142 as U16, 1222 as U16, 1276 as U16]
+
+/// Error-correction codewords per block for `version` (1..40) and level index (0=L, 1=M, 2=Q, 3=H).
+@NoGC
+pub fun EcCodewordsPerBlock(version: I64, levelIdx: I64) -> I64 {
+	ECC_CODEWORDS_PER_BLOCK[levelIdx * 40 + (version - 1)] as I64
+}
+
+/// Number of error-correction blocks for `version` (1..40) and level index.
+@NoGC
+pub fun EcBlockCount(version: I64, levelIdx: I64) -> I64 {
+	NUM_ERROR_CORRECTION_BLOCKS[levelIdx * 40 + (version - 1)] as I64
+}
+
+/// Total codewords (data + error correction) in a symbol of `version` (1..40).
+@NoGC
+pub fun TotalCodewords(version: I64) -> I64 {
+	TOTAL_CODEWORDS[version - 1] as I64
+}
+
+/// Data codewords available for `version` (1..40) and level index.
+@NoGC
+pub fun DataCodewords(version: I64, levelIdx: I64) -> I64 {
+	DATA_CODEWORDS[levelIdx * 40 + (version - 1)] as I64
+}
+
+/// Number of alignment pattern centers on each axis for `version`.
+@NoGC
+pub fun AlignmentCount(version: I64) -> I64 {
+	ALIGN_COUNTS[version - 1] as I64
+}
+
+/// Alignment pattern center coordinate `idx` (0-based) for `version`.
+@NoGC
+pub fun AlignmentPosition(version: I64, idx: I64) -> I64 {
+	ALIGN_POSITIONS[(version - 1) * 7 + idx] as I64
+}

@@ -1,0 +1,411 @@
+//! ISO/IEC 18004 QR Code Model 2 Version 1-40 encoder.
+//!
+//! Pipeline: single-segment optimal mode selection (Numeric / Alphanumeric / Byte UTF-8),
+//! automatic or fixed version selection, Reed-Solomon block ECC with interleaving, function
+//! pattern drawing, 8-mask ISO penalty scoring, and BCH format/version information.
+//! The bit-matrix core uses `@NoGC` kernels with stack scratch buffers and `.rodata` tables.
+
+const MODE_NUMERIC: I64 = 1
+const MODE_ALPHANUMERIC: I64 = 2
+const MODE_BYTE: I64 = 4
+
+/// Returns `true` when `b` is an ASCII decimal digit.
+@NoGC
+@Inline
+fun IsDigitByte(b: U8) -> Bool {
+	b >= b'0' && b <= b'9'
+}
+
+/// Returns the alphanumeric encoding value `0..44`, or `-1` when `b` is outside the charset.
+@NoGC
+@Inline
+fun AlnumValue(b: U8) -> I64 {
+	if b >= b'0' && b <= b'9' { return (b - b'0') as I64 }
+	if b >= b'A' && b <= b'Z' { return (b - b'A') as I64 + 10 }
+	match b {
+		b' ' => 36
+		b'$' => 37
+		b'%' => 38
+		b'*' => 39
+		b'+' => 40
+		b'-' => 41
+		b'.' => 42
+		b'/' => 43
+		b':' => 44
+		_ => -1
+	}
+}
+
+/// Validates strict UTF-8 (rejects overlongs, surrogates, and out-of-range code points).
+@NoGC
+pub fun IsValidUtf8Bytes(data: Slice[U8]) -> Bool {
+	let n = data.Len()
+	var i: I64 = 0
+	for i < n {
+		let b0 = data[i]
+		if b0 < 0x80 as U8 {
+			i += 1
+			continue
+		}
+		if b0 >= 0xC2 as U8 && b0 <= 0xDF as U8 {
+			if i + 1 >= n { return false }
+			let b1 = data[i + 1]
+			if b1 & 0xC0 as U8 != 0x80 as U8 { return false }
+			i += 2
+			continue
+		}
+		if b0 >= 0xE0 as U8 && b0 <= 0xEF as U8 {
+			if i + 2 >= n { return false }
+			let b1 = data[i + 1]
+			let b2 = data[i + 2]
+			if b1 & 0xC0 as U8 != 0x80 as U8 || b2 & 0xC0 as U8 != 0x80 as U8 {
+				return false
+			}
+			if b0 == 0xE0 as U8 && b1 < 0xA0 as U8 { return false }
+			if b0 == 0xED as U8 && b1 >= 0xA0 as U8 { return false }
+			i += 3
+			continue
+		}
+		if b0 >= 0xF0 as U8 && b0 <= 0xF4 as U8 {
+			if i + 3 >= n { return false }
+			let b1 = data[i + 1]
+			let b2 = data[i + 2]
+			let b3 = data[i + 3]
+			if b1 & 0xC0 as U8 != 0x80 as U8 || b2 & 0xC0 as U8 != 0x80 as U8 || b3 & 0xC0 as U8 != 0x80 as U8 {
+				return false
+			}
+			if b0 == 0xF0 as U8 && b1 < 0x90 as U8 { return false }
+			if b0 == 0xF4 as U8 && b1 >= 0x90 as U8 { return false }
+			i += 4
+			continue
+		}
+		return false
+	}
+	true
+}
+
+@NoGC
+@Inline
+fun ModeIndicator(mode: QrMode) -> I64 {
+	match mode {
+		.Numeric => MODE_NUMERIC
+		.Alphanumeric => MODE_ALPHANUMERIC
+		.Byte => MODE_BYTE
+		.Auto => MODE_BYTE
+	}
+}
+
+@NoGC
+@Inline
+fun ModeCountBits(mode: QrMode, version: I64) -> I64 {
+	match mode {
+		.Numeric => {
+			if version <= 9 {
+				10
+			} else if version <= 26 {
+				12
+			} else {
+				14
+			}
+		}
+		.Alphanumeric => {
+			if version <= 9 {
+				9
+			} else if version <= 26 {
+				11
+			} else {
+				13
+			}
+		}
+		.Byte => {
+			if version <= 9 {
+				8
+			} else {
+				16
+			}
+		}
+		.Auto => 8
+	}
+}
+
+fun SelectMode(data: Slice[U8], requested: QrMode) -> QrMode ! QrError {
+	let n = data.Len()
+	var allDigits = true
+	var allAlnum = true
+	var i: I64 = 0
+	for i < n {
+		let b = data[i]
+		if !IsDigitByte(b) {
+			allDigits = false
+		}
+		if AlnumValue(b) < 0 {
+			allAlnum = false
+		}
+		i += 1
+	}
+	match requested {
+		.Auto => {
+			if allDigits { return .Ok(.Numeric) }
+			if allAlnum { return .Ok(.Alphanumeric) }
+			.Ok(.Byte)
+		}
+		.Numeric => {
+			if allDigits {
+				.Ok(.Numeric)
+			} else {
+				.Err(QrError.InvalidMode("qr: numeric mode requires digits 0-9"))
+			}
+		}
+		.Alphanumeric => {
+			if allAlnum {
+				.Ok(.Alphanumeric)
+			} else {
+				.Err(QrError.InvalidMode("qr: input contains characters outside the alphanumeric charset"))
+			}
+		}
+		.Byte => .Ok(.Byte)
+	}
+}
+
+@NoGC
+@Inline
+fun PayloadBitLength(data: Slice[U8], mode: QrMode) -> I64 {
+	let n = data.Len()
+	match mode {
+		.Numeric => n / 3 * 10 + (if n % 3 == 1 {
+			4
+		} else if n % 3 == 2 {
+			7
+		} else {
+			0
+		})
+		.Alphanumeric => n / 2 * 11 + n % 2 * 6
+		.Byte => n * 8
+		.Auto => n * 8
+	}
+}
+
+@NoGC
+fun DataBitLength(data: Slice[U8], mode: QrMode, version: I64) -> I64 {
+	let n = data.Len()
+	let countBits = ModeCountBits(mode, version)
+	if n > (1 as I64 << countBits) - 1 { return -1 }
+	4 + countBits + PayloadBitLength(data, mode)
+}
+
+fun SelectVersion(data: Slice[U8], mode: QrMode, levelIdx: I64, requested: I64) -> I64 ! QrError {
+	if requested < 0 || requested > 40 {
+		return .Err(QrError.InvalidVersion("qr: version must be 0 (auto) or 1..40"))
+	}
+	if requested > 0 {
+		let bits = DataBitLength(data, mode, requested)
+		let cap = DataCodewords(requested, levelIdx) * 8
+		if bits < 0 || bits > cap {
+			return .Err(QrError.DataTooLarge("qr: data does not fit the requested version"))
+		}
+		return .Ok(requested)
+	}
+	var v: I64 = 1
+	for v <= 40 {
+		let bits = DataBitLength(data, mode, v)
+		if bits >= 0 && bits <= DataCodewords(v, levelIdx) * 8 { return .Ok(v) }
+		v += 1
+	}
+	.Err(QrError.DataTooLarge("qr: data exceeds Version 40 capacity for this error correction level"))
+}
+
+/// Allocates a zero-filled `List[U8]` of `n` bytes.
+pub fun NewZeroBytes(n: I64) -> List[U8] {
+	let out = List[U8].WithCapacity(n)
+	var i: I64 = 0
+	for i < n {
+		out.Push(0 as U8)
+		i += 1
+	}
+	out
+}
+
+struct BitBuf {
+	bytes: List[U8]
+	bitLen: I64
+}
+
+def BitBuf {
+	@NoGC
+	fun AppendBits(var self, val: I64, count: I64) {
+		var i = count - 1
+		for i >= 0 {
+			let pos = self.bitLen
+			if val >> i & 1 != 0 {
+				let bi = pos / 8
+				let mask = (0x80 >> pos % 8) as U8
+				self.bytes.Set(bi, self.bytes[bi] | mask)
+			}
+			self.bitLen = pos + 1
+			i -= 1
+		}
+	}
+}
+
+fun BuildDataCodewords(data: Slice[U8], mode: QrMode, version: I64, levelIdx: I64) -> List[U8] {
+	let capBytes = DataCodewords(version, levelIdx)
+	let capBits = capBytes * 8
+	let bytes = NewZeroBytes(capBytes)
+	var buf = BitBuf{ bytes: bytes; bitLen: 0 }
+	buf.AppendBits(ModeIndicator(mode), 4)
+	buf.AppendBits(data.Len(), ModeCountBits(mode, version))
+	let n = data.Len()
+	match mode {
+		.Numeric => {
+			var i: I64 = 0
+			for i + 3 <= n {
+				let val = (data[i] - b'0') as I64 * 100 + (data[i + 1] - b'0') as I64 * 10 + (data[i + 2] - b'0') as I64
+				buf.AppendBits(val, 10)
+				i += 3
+			}
+			if n - i == 2 {
+				let val = (data[i] - b'0') as I64 * 10 + (data[i + 1] - b'0') as I64
+				buf.AppendBits(val, 7)
+			} else if n - i == 1 {
+				buf.AppendBits((data[i] - b'0') as I64, 4)
+			}
+		}
+		.Alphanumeric => {
+			var i: I64 = 0
+			for i + 2 <= n {
+				buf.AppendBits(AlnumValue(data[i]) * 45 + AlnumValue(data[i + 1]), 11)
+				i += 2
+			}
+			if i < n {
+				buf.AppendBits(AlnumValue(data[i]), 6)
+			}
+		}
+		_ => {
+			var i: I64 = 0
+			for i < n {
+				buf.AppendBits(data[i] as I64, 8)
+				i += 1
+			}
+		}
+	}
+	let remain = capBits - buf.bitLen
+	buf.AppendBits(0, if remain < 4 { remain } else { 4 })
+	let padBits = (8 - buf.bitLen % 8) % 8
+	buf.AppendBits(0, padBits)
+	var padByte: I64 = 0xEC
+	for buf.bitLen < capBits {
+		buf.AppendBits(padByte, 8)
+		padByte = if padByte == 0xEC { 0x11 } else { 0xEC }
+	}
+	bytes
+}
+
+fun AddEccAndInterleave(dataCode: List[U8], version: I64, levelIdx: I64) -> List[U8] {
+	let raw = TotalCodewords(version)
+	let numBlocks = EcBlockCount(version, levelIdx)
+	let ecLen = EcCodewordsPerBlock(version, levelIdx)
+	let baseLen = raw / numBlocks - ecLen
+	let numShort = numBlocks - raw % numBlocks
+	let div = NewZeroBytes(ecLen)
+	RsDivisorInto(ecLen, div)
+	let eccFlat = NewZeroBytes(numBlocks * ecLen)
+	var dataPos: I64 = 0
+	var b: I64 = 0
+	for b < numBlocks {
+		let blen = baseLen + (if b < numShort { 0 } else { 1 })
+		let blockSlice = dataCode.AsSlice()[dataPos..dataPos + blen]
+		RsRemainderInto(blockSlice, div.AsSlice(), eccFlat, b * ecLen)
+		dataPos += blen
+		b += 1
+	}
+	let out = NewZeroBytes(raw)
+	var pos: I64 = 0
+	var i: I64 = 0
+	for i <= baseLen {
+		var j: I64 = 0
+		for j < numBlocks {
+			let blen = baseLen + (if j < numShort { 0 } else { 1 })
+			if i < blen {
+				let start = if j <= numShort { j * baseLen } else { numShort * baseLen + (j - numShort) * (baseLen + 1) }
+				out.Set(pos, dataCode[start + i])
+				pos += 1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	i = 0
+	for i < ecLen {
+		var j: I64 = 0
+		for j < numBlocks {
+			out.Set(pos, eccFlat[j * ecLen + i])
+			pos += 1
+			j += 1
+		}
+		i += 1
+	}
+	out
+}
+
+/// Encodes raw bytes with explicit QR options. Empty input and inputs that do not fit the
+/// requested/auto version range return `.DataTooLarge`; invalid UTF-8 returns `.InvalidUtf8`.
+pub fun EncodeQr(data: Slice[U8], opts: QrOptions) -> BitMatrix ! QrError {
+	if data.Len() == 0 { return .Err(QrError.DataTooLarge("qr: empty input")) }
+	if opts.version < 0 || opts.version > 40 {
+		return .Err(QrError.InvalidVersion("qr: version must be 0 (auto) or 1..40"))
+	}
+	if opts.mask < -1 || opts.mask > 7 {
+		return .Err(QrError.InvalidMask("qr: mask must be -1 (auto) or 0..7"))
+	}
+	if !IsValidUtf8Bytes(data) {
+		return .Err(QrError.InvalidUtf8("qr: input is not valid UTF-8"))
+	}
+	let mode = match SelectMode(data, opts.mode) {
+		.Ok(m) => m
+		.Err(e) => return .Err(e)
+	}
+	let levelIdx = EcLevelIndex(opts.ecLevel)
+	let version = match SelectVersion(data, mode, levelIdx, opts.version) {
+		.Ok(v) => v
+		.Err(e) => return .Err(e)
+	}
+	let dataCode = BuildDataCodewords(data, mode, version, levelIdx)
+	let allCodewords = AddEccAndInterleave(dataCode, version, levelIdx)
+	let size = version * 4 + 17
+	let modules = NewZeroBytes(size * size)
+	let funcs = NewZeroBytes(size * size)
+	DrawFunctionPatterns(modules, funcs, version, levelIdx)
+	DrawCodewords(modules, funcs, size, allCodewords)
+	var chosen = opts.mask
+	if chosen < 0 {
+		var best: I64 = 0
+		var bestPenalty: I64 = 9223372036854775807
+		var m: I64 = 0
+		for m < 8 {
+			ApplyMask(modules, funcs, size, m)
+			DrawFormatBits(modules, funcs, size, levelIdx, m)
+			let p = PenaltyScore(modules, size)
+			if p < bestPenalty {
+				bestPenalty = p
+				best = m
+			}
+			ApplyMask(modules, funcs, size, m)
+			m += 1
+		}
+		chosen = best
+	}
+	ApplyMask(modules, funcs, size, chosen)
+	DrawFormatBits(modules, funcs, size, levelIdx, chosen)
+	.Ok(BitMatrix{
+		size: size
+		version: version
+		mask: chosen
+		ecLevel: opts.ecLevel
+		bits: modules
+	})
+}
+
+/// Encodes UTF-8 text with automatic mode/version/mask and the requested error correction level.
+pub fun EncodeQrText(text: String, level: EcLevel) -> BitMatrix ! QrError {
+	EncodeQr(text.Bytes(), QrOptions{ ecLevel: level })
+}

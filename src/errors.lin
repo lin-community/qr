@@ -1,0 +1,119 @@
+//! Structured error types shared by QR encoding, Code128, and renderers.
+
+/// Classification of `qr` failures.
+pub enum QrErrorKind {
+	/// Input is empty or exceeds the maximum capacity of the requested/auto version range.
+	DataTooLarge
+	/// A configured hard resource budget (for example render pixels) would be exceeded.
+	LimitExceeded
+	/// Caller input (options, text, or render parameters) was invalid.
+	InvalidInput
+	/// Text bytes were not valid UTF-8 for `EncodeQrText` / text byte mode.
+	InvalidUtf8
+	/// A fixed QR version was outside the supported 1..40 range.
+	InvalidVersion
+	/// A fixed mask was outside the supported -1 (auto) or 0..7 range.
+	InvalidMask
+	/// A color string was not `#RRGGBB` / `RRGGBB` hexadecimal.
+	InvalidColor
+	/// Input could not be represented in the requested QR mode.
+	InvalidMode
+	/// Input could not be represented as Code128 Set B / Set C.
+	InvalidCode128
+}
+
+def QrErrorKind: ToString {
+	/// Returns the canonical lowercase description of this error kind.
+	pub fun ToString(self) -> String {
+		match self {
+			.DataTooLarge => "data too large"
+			.LimitExceeded => "limit exceeded"
+			.InvalidInput => "invalid input"
+			.InvalidUtf8 => "invalid UTF-8"
+			.InvalidVersion => "invalid version"
+			.InvalidMask => "invalid mask"
+			.InvalidColor => "invalid color"
+			.InvalidMode => "invalid mode"
+			.InvalidCode128 => "invalid code128"
+		}
+	}
+}
+
+/// Structured error carrying a machine-matchable `kind` and a human-readable `message`.
+///
+/// `ToString()` always starts with `"qr: "` followed by the kind and message.
+pub struct QrError {
+	pub kind: QrErrorKind
+	pub message: String
+}
+
+def QrError {
+	/// Creates a new error with `kind` and `message`.
+	@NoGC
+	pub fun New(kind: QrErrorKind, message: String) -> QrError {
+		QrError{ kind: kind; message: message }
+	}
+
+	/// Creates a `.DataTooLarge` error.
+	@NoGC
+	pub fun DataTooLarge(message: String) -> QrError {
+		QrError{ kind: .DataTooLarge; message: message }
+	}
+
+	/// Creates a `.LimitExceeded` error.
+	@NoGC
+	pub fun LimitExceeded(message: String) -> QrError {
+		QrError{ kind: .LimitExceeded; message: message }
+	}
+
+	/// Creates an `.InvalidInput` error.
+	@NoGC
+	pub fun InvalidInput(message: String) -> QrError {
+		QrError{ kind: .InvalidInput; message: message }
+	}
+
+	/// Creates an `.InvalidUtf8` error.
+	@NoGC
+	pub fun InvalidUtf8(message: String) -> QrError {
+		QrError{ kind: .InvalidUtf8; message: message }
+	}
+
+	/// Creates an `.InvalidVersion` error.
+	@NoGC
+	pub fun InvalidVersion(message: String) -> QrError {
+		QrError{ kind: .InvalidVersion; message: message }
+	}
+
+	/// Creates an `.InvalidMask` error.
+	@NoGC
+	pub fun InvalidMask(message: String) -> QrError {
+		QrError{ kind: .InvalidMask; message: message }
+	}
+
+	/// Creates an `.InvalidColor` error.
+	@NoGC
+	pub fun InvalidColor(message: String) -> QrError {
+		QrError{ kind: .InvalidColor; message: message }
+	}
+
+	/// Creates an `.InvalidMode` error.
+	@NoGC
+	pub fun InvalidMode(message: String) -> QrError {
+		QrError{ kind: .InvalidMode; message: message }
+	}
+
+	/// Creates an `.InvalidCode128` error.
+	@NoGC
+	pub fun InvalidCode128(message: String) -> QrError {
+		QrError{ kind: .InvalidCode128; message: message }
+	}
+}
+
+def QrError: ToString {
+	/// Formats this error as `"qr: <kind>: <message>"` (or `"qr: <kind>"` when empty).
+	pub fun ToString(self) -> String {
+		let head = "qr: " + self.kind.ToString()
+		if self.message.Len() == 0 { return head }
+		head + ": " + self.message
+	}
+}

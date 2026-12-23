@@ -1,0 +1,84 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+fun RaceWorker(id: I64, iters: I64) -> Bool {
+	let payloads: Slice[String] = ["RACE-1", "RACE-2", "12345678", "HELLO!"]
+	var ok = true
+	var i: I64 = 0
+	for i < iters {
+		let version = 1 + (id + i) % 10
+		let lv = StressLevel(id + i)
+		let payload = payloads[(i + id) % 4]
+		let mask = if i % 10 == 0 { -1 } else { (id + i) % 8 }
+		match EncodeQr(payload.Bytes(), QrOptions{ ecLevel: lv; version: version; mask: mask }) {
+			.Ok(m) => {
+				if m.Size() != version * 4 + 17 || m.Version() != version {
+					ok = false
+				}
+				if i % 10 == 0 {
+					if !TestVerifyMatrixRS(m) {
+						ok = false
+					}
+				} else if !TestVerifyStructure(m) {
+					ok = false
+				}
+			}
+			.Err(_) => {
+				ok = false
+			}
+		}
+		if i % 5 == 0 {
+			match EncodeCode128("RACE-" + id.ToString() + "-" + i.ToString()) {
+				.Ok(b) => {
+					if b.width != b.symbolModules + 20 || b.checksum < 0 || b.checksum >= 103 {
+						ok = false
+					}
+				}
+				.Err(_) => {
+					ok = false
+				}
+			}
+		}
+		if i % 10 == 5 {
+			match EncodeQrText("RACE-RENDER", .M) {
+				.Ok(m) => {
+					match ToRgba(m, 2, 4, 0x000000FF as U32, 0xFFFFFFFF as U32) {
+						.Ok(px) => {
+							if px.Len() != (m.Size() + 8) * 2 * ((m.Size() + 8) * 2) * 4 {
+								ok = false
+							}
+						}
+						.Err(_) => {
+							ok = false
+						}
+					}
+				}
+				.Err(_) => {
+					ok = false
+				}
+			}
+		}
+		i += 1
+	}
+	ok
+}
+
+@When(BuildTarget.HAS_THREADS)
+@Test
+fun TestConcurrent4CoroutineQrRace(t: ^testing.Test) {
+	let tasks: List[Task[Bool]] = []
+	var w: I64 = 0
+	for w < 4 {
+		let id = w
+		tasks.Push(spawn RaceWorker(id, 100))
+		w += 1
+	}
+	var allOk = true
+	for task in tasks {
+		if !task.Join() {
+			allOk = false
+		}
+	}
+	t.Assert(allOk, "4 concurrent workers generated/verified different QR versions, Code128, and RGBA without races or errors")
+}

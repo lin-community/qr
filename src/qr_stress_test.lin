@@ -1,0 +1,180 @@
+@file:When(BuildTarget.IS_TEST)
+
+import std.testing
+
+struct StressRng {
+	state: U64
+}
+
+def StressRng {
+	fun New(seed: U64) -> StressRng {
+		StressRng{ state: seed }
+	}
+
+	fun Next(var self) -> U64 {
+		var x = self.state
+		if x == 0 as U64 {
+			x = 0x9E3779B97F4A7C15 as U64
+		}
+		x = x ^ x << 13 as U64
+		x = x ^ x >> 7 as U64
+		x = x ^ x << 17 as U64
+		self.state = x
+		x
+	}
+
+	fun Range(var self, n: I64) -> I64 {
+		if n <= 1 { return 0 }
+		let v = self.Next()
+		((v >> 16 as U64) % n as U64) as I64
+	}
+}
+
+fun StressLevel(idx: I64) -> EcLevel {
+	match idx % 4 {
+		0 => .L
+		1 => .M
+		2 => .Q
+		_ => .H
+	}
+}
+
+/// Layer 3: every Version 1..40 x EC L/M/Q/H matrix is structurally read back, BCH-checked,
+/// unmasked/deinterleaved, and every Reed-Solomon block must have zero syndromes.
+@Test
+fun TestAll160VersionLevelMatrices(t: ^testing.Test) {
+	let levels: Slice[EcLevel] = [.L, .M, .Q, .H]
+	var checked: I64 = 0
+	var li: I64 = 0
+	for li < 4 {
+		let lv = levels[li]
+		var v: I64 = 1
+		for v <= 40 {
+			let sb = StringBuilder.New()
+			sb.Append("Q")
+			sb.AppendI64(v)
+			sb.Append(lv.ToString())
+			let payload = sb.Build()
+			let mask = (v * 3 + li * 5) % 8
+			let m = match EncodeQr(payload.Bytes(), QrOptions{
+				ecLevel: lv
+				mode: .Byte
+				version: v
+				mask: mask
+			}) {
+				.Ok(x) => x
+				.Err(e) => {
+					t.Fail("encode failed for v=" + v.ToString() + " level=" + lv.ToString() + ": " + e.ToString())
+					return
+				}
+			}
+			if m.Version() != v || m.Size() != v * 4 + 17 || m.EcLevel().ToString() != lv.ToString() || m.Mask() != mask {
+				t.Fail("metadata mismatch for v=" + v.ToString() + " level=" + lv.ToString())
+				return
+			}
+			if !TestVerifyMatrixRS(m) {
+				t.Fail("structure/format/version/RS syndrome failure for v=" + v.ToString() + " level=" + lv.ToString())
+				return
+			}
+			checked += 1
+			v += 1
+		}
+		li += 1
+	}
+	t.Equal(checked, 160 as I64, "must verify all 160 version/level combinations")
+}
+
+fun BuildRandomPayload(var rng: StressRng, variant: I64) -> String {
+	let sb = StringBuilder.New()
+	let mode = variant % 4
+	if mode == 0 {
+		let n = 1 + rng.Range(18)
+		var i: I64 = 0
+		for i < n {
+			sb.AppendByte((b'0' as I64 + rng.Range(10)) as U8)
+			i += 1
+		}
+	} else if mode == 1 {
+		let alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:"
+		let abs = alphabet.Bytes()
+		let n = 1 + rng.Range(18)
+		var i: I64 = 0
+		for i < n {
+			sb.AppendByte(abs[rng.Range(abs.Len())])
+			i += 1
+		}
+	} else if mode == 2 {
+		let alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_./:?=&"
+		let abs = alphabet.Bytes()
+		let n = 1 + rng.Range(28)
+		var i: I64 = 0
+		for i < n {
+			sb.AppendByte(abs[rng.Range(abs.Len())])
+			i += 1
+		}
+	} else {
+		let pieces: Slice[String] = ["你好", "世界", "café", "😀", "αβγ", "lin", "QR"]
+		let n = 1 + rng.Range(4)
+		var i: I64 = 0
+		for i < n {
+			sb.Append(pieces[rng.Range(pieces.Len())])
+			i += 1
+		}
+	}
+	sb.Build()
+}
+
+/// Layer 3: 100 deterministic pseudo-random payloads across modes/levels with full readback
+/// and RS syndrome validation.
+@Test
+fun TestRandomPayloadReadbackRS(t: ^testing.Test) {
+	var rng = StressRng.New(0x5152535455565758 as U64)
+	var verified: I64 = 0
+	var i: I64 = 0
+	for i < 100 {
+		let payload = BuildRandomPayload(var rng, i)
+		let lv = StressLevel(rng.Range(4))
+		let m = match EncodeQr(payload.Bytes(), QrOptions{ ecLevel: lv }) {
+			.Ok(x) => x
+			.Err(e) => {
+				t.Fail("random payload encode failed at i=" + i.ToString() + ": " + e.ToString())
+				return
+			}
+		}
+		if m.EcLevel().ToString() != lv.ToString() {
+			t.Fail("level metadata mismatch at i=" + i.ToString())
+			return
+		}
+		if !TestVerifyMatrixRS(m) {
+			t.Fail("random payload readback/RS failed at i=" + i.ToString())
+			return
+		}
+		verified += 1
+		i += 1
+	}
+	t.Equal(verified, 100 as I64, "all 100 random payloads verified")
+}
+
+/// Layer 3: a large 2.5 KiB byte payload auto-selects a high version and full RS readback holds.
+@Test
+fun TestLargePayloadAutoVersion(t: ^testing.Test) {
+	let payload = List[U8].WithCapacity(2500)
+	var i: I64 = 0
+	for i < 2500 {
+		payload.Push(b'a' + (i * 7 % 26) as U8)
+		i += 1
+	}
+	let m = match EncodeQr(payload.AsSlice(), QrOptions{ ecLevel: .L; mode: .Byte }) {
+		.Ok(x) => x
+		.Err(e) => {
+			t.Fail("large payload encode failed: " + e.ToString())
+			return
+		}
+	}
+	t.Assert(m.Version() >= 36, "2500-byte byte payload must select a high version, got " + m.Version().ToString())
+	t.Assert(TestVerifyMatrixRS(m), "large payload matrix must verify")
+	match ToRgba(m, 1, 4, 0x000000FF as U32, 0xFFFFFFFF as U32) {
+		.Ok(px) => t.Assert(px.Len() > 0, "large matrix must render")
+		.Err(e) => t.Fail("large matrix render failed: " + e.ToString())
+	}
+}
