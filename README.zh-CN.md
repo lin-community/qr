@@ -1,5 +1,7 @@
 # qr
 
+> **已废弃（Deprecated）**：`lin-community/qr` 已退役；新项目与活跃项目请迁移至 [**`lin-community/barcode`**](https://github.com/lin-community/barcode)（统一二维码 / 条码编码库）。现有 tag 保持冻结以兼容历史依赖。
+
 面向 [Lin](https://github.com/linlang-dev/lin) 编程语言的纯 Lin、零依赖 QR Code（ISO/IEC 18004 Model 2 1–40 版）与 Code128（ISO/IEC 15417）编码库。
 
 ## 特性

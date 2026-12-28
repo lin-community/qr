@@ -1,5 +1,7 @@
 # qr
 
+> **Deprecated**: `lin-community/qr` is retired. Please migrate new and active projects to [**`lin-community/barcode`**](https://github.com/lin-community/barcode) (unified QR Code / barcode encoder). Existing tags stay frozen for compatibility.
+
 Pure-Lin, zero-dependency QR Code (ISO/IEC 18004 Model 2 Version 1–40) and Code128 (ISO/IEC 15417) encoder for the [Lin](https://github.com/linlang-dev/lin) programming language.
 
 ## Features
