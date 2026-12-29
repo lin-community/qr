@@ -4,7 +4,7 @@ const HEX_DIGITS: Slice[U8] = b"0123456789abcdef"
 
 @NoGC
 fun IsHexByte(b: U8) -> Bool {
-	b >= b'0' && b <= b'9' || b >= b'a' && b <= b'f' || b >= b'A' && b <= b'F'
+	(b >= b'0' && b <= b'9') || (b >= b'a' && b <= b'f') || (b >= b'A' && b <= b'F')
 }
 
 /// Validates `#RRGGBB` or `RRGGBB` and returns a `#`-prefixed color string.
@@ -67,33 +67,24 @@ pub fun RenderDimension(size: I64, scale: I64, quietZone: I64) -> I64 ! QrError 
 
 /// Renders `m` as a crisp-edge SVG string. `fgHex`/`bgHex` accept `#RRGGBB` or `RRGGBB`.
 pub fun ToSvg(m: BitMatrix, scale: I64, quietZone: I64, fgHex: String, bgHex: String) -> String ! QrError {
-	let dim = match RenderDimension(m.size, scale, quietZone) {
-		.Ok(d) => d
-		.Err(e) => return .Err(e)
-	}
-	let fg = match NormalizeHexColor(fgHex) {
-		.Ok(s) => s
-		.Err(e) => return .Err(e)
-	}
-	let bg = match NormalizeHexColor(bgHex) {
-		.Ok(s) => s
-		.Err(e) => return .Err(e)
-	}
+	let dim = try RenderDimension(m.size, scale, quietZone)
+	let fg = try NormalizeHexColor(fgHex)
+	let bg = try NormalizeHexColor(bgHex)
 	let cap = 512 + m.size * m.size * 24
 	let sb = StringBuilder.WithCapacity(cap)
-	sb.Append("<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"")
+	sb.Append(#"<svg xmlns="http://www.w3.org/2000/svg" width=""#)
 	sb.AppendI64(dim)
-	sb.Append("\" height=\"")
+	sb.Append(#"" height=""#)
 	sb.AppendI64(dim)
-	sb.Append("\" viewBox=\"0 0 ")
+	sb.Append(#"" viewBox="0 0 "#)
 	sb.AppendI64(dim)
 	sb.Append(" ")
 	sb.AppendI64(dim)
-	sb.Append("\" shape-rendering=\"crispEdges\">\n<rect width=\"100%\" height=\"100%\" fill=\"")
+	sb.Append(#"" shape-rendering="crispEdges">\#n<rect width="100%" height="100%" fill=""#)
 	sb.Append(bg)
-	sb.Append("\"/>\n<path fill=\"")
+	sb.Append(#""/>\#n<path fill=""#)
 	sb.Append(fg)
-	sb.Append("\" d=\"")
+	sb.Append(#"" d=""#)
 	var y: I64 = 0
 	for y < m.size {
 		var x: I64 = 0
@@ -151,10 +142,7 @@ pub fun ToAscii(m: BitMatrix, invert: Bool) -> String {
 /// Requests exceeding `MAX_RENDER_DIM` / `MAX_RENDER_PIXELS` return `.LimitExceeded` before
 /// any pixel buffer is allocated.
 pub fun ToRgba(m: BitMatrix, scale: I64, quietZone: I64, fgRgba: U32, bgRgba: U32) -> List[U8] ! QrError {
-	let dim = match RenderDimension(m.size, scale, quietZone) {
-		.Ok(d) => d
-		.Err(e) => return .Err(e)
-	}
+	let dim = try RenderDimension(m.size, scale, quietZone)
 	let total = dim * dim * 4
 	let out = List[U8].WithCapacity(total)
 	let fgR = (fgRgba >> 24) as U8

@@ -52,7 +52,7 @@ fun TestBuildFuncMap(version: I64) -> List[U8] {
 	for a < nAlign {
 		var b: I64 = 0
 		for b < nAlign {
-			let skip = a == 0 && b == 0 || a == 0 && b == nAlign - 1 || a == nAlign - 1 && b == 0
+			let skip = (a == 0 && b == 0) || (a == 0 && b == nAlign - 1) || (a == nAlign - 1 && b == 0)
 			if !skip {
 				let ax = AlignmentPosition(version, a)
 				let ay = AlignmentPosition(version, b)
@@ -157,10 +157,10 @@ fun TestReadFormat(m: BitMatrix) -> struct(I64, I64, Bool) {
 	var rem = data
 	var step: I64 = 0
 	for step < 10 {
-		rem = rem << 1 ^ (rem >> 9 & 1) * 0x537
+		rem = (rem << 1) ^ ((rem >> 9) & 1) * 0x537
 		step += 1
 	}
-	let expected = data << 10 | rem
+	let expected = (data << 10) | rem
 	let bchOk = unmasked == expected && data >= 0 && data < 32
 	let fb = data >> 3
 	let mask = data & 7
@@ -177,7 +177,9 @@ fun TestReadFormat(m: BitMatrix) -> struct(I64, I64, Bool) {
 
 /// Validates both version-information copies and BCH(18,6) for version >= 7.
 fun TestReadVersion(m: BitMatrix, version: I64) -> Bool {
-	if version < 7 { return true }
+	if version < 7 {
+		return true
+	}
 	let size = m.Size()
 	var b1: I64 = 0
 	var b2: I64 = 0
@@ -196,10 +198,10 @@ fun TestReadVersion(m: BitMatrix, version: I64) -> Bool {
 	var rem = version
 	var step: I64 = 0
 	for step < 12 {
-		rem = rem << 1 ^ (rem >> 11 & 1) * 0x1F25
+		rem = (rem << 1) ^ ((rem >> 11) & 1) * 0x1F25
 		step += 1
 	}
-	let expected = version << 12 | rem
+	let expected = (version << 12) | rem
 	b1 == b2 && b1 == expected
 }
 
@@ -207,7 +209,9 @@ fun TestReadVersion(m: BitMatrix, version: I64) -> Bool {
 pub fun TestVerifyStructure(m: BitMatrix) -> Bool {
 	let version = m.Version()
 	let size = m.Size()
-	if version < 1 || version > 40 || size != version * 4 + 17 { return false }
+	if version < 1 || version > 40 || size != version * 4 + 17 {
+		return false
+	}
 	let cx: Slice[I64] = [3, size - 4, 3]
 	let cy: Slice[I64] = [3, 3, size - 4]
 	var c: I64 = 0
@@ -223,7 +227,9 @@ pub fun TestVerifyStructure(m: BitMatrix) -> Bool {
 					let ay = if dy < 0 { -dy } else { dy }
 					let norm = if ax > ay { ax } else { ay }
 					let expected = norm != 2 && norm != 4
-					if m.Get(xx, yy) != expected { return false }
+					if m.Get(xx, yy) != expected {
+						return false
+					}
 				}
 				dx += 1
 			}
@@ -234,7 +240,9 @@ pub fun TestVerifyStructure(m: BitMatrix) -> Bool {
 	var i: I64 = 8
 	for i <= size - 9 {
 		let dark = i % 2 == 0
-		if m.Get(i, 6) != dark || m.Get(6, i) != dark { return false }
+		if m.Get(i, 6) != dark || m.Get(6, i) != dark {
+			return false
+		}
 		i += 1
 	}
 	let nAlign = AlignmentCount(version)
@@ -242,7 +250,7 @@ pub fun TestVerifyStructure(m: BitMatrix) -> Bool {
 	for a < nAlign {
 		var b: I64 = 0
 		for b < nAlign {
-			let skip = a == 0 && b == 0 || a == 0 && b == nAlign - 1 || a == nAlign - 1 && b == 0
+			let skip = (a == 0 && b == 0) || (a == 0 && b == nAlign - 1) || (a == nAlign - 1 && b == 0)
 			if !skip {
 				let ax = AlignmentPosition(version, a)
 				let ay = AlignmentPosition(version, b)
@@ -253,7 +261,9 @@ pub fun TestVerifyStructure(m: BitMatrix) -> Bool {
 						let mx = if dx2 < 0 { -dx2 } else { dx2 }
 						let my = if dy2 < 0 { -dy2 } else { dy2 }
 						let norm = if mx > my { mx } else { my }
-						if m.Get(ax + dx2, ay + dy2) != (norm != 1) { return false }
+						if m.Get(ax + dx2, ay + dy2) != (norm != 1) {
+							return false
+						}
 						dx2 += 1
 					}
 					dy2 += 1
@@ -267,8 +277,12 @@ pub fun TestVerifyStructure(m: BitMatrix) -> Bool {
 	if !fmt.2 || fmt.0 != EcLevelIndex(m.EcLevel()) || fmt.1 != m.Mask() {
 		return false
 	}
-	if !TestReadVersion(m, version) { return false }
-	if !m.Get(8, size - 8) { return false }
+	if !TestReadVersion(m, version) {
+		return false
+	}
+	if !m.Get(8, size - 8) {
+		return false
+	}
 	true
 }
 
@@ -291,7 +305,7 @@ fun TestExtractCodewords(m: BitMatrix, mask: I64, funcs: List[U8]) -> List[U8] {
 			var j: I64 = 0
 			for j < 2 {
 				let x = r - j
-				let upward = right + 1 & 2 == 0
+				let upward = (right + 1 & 2) == 0
 				let y = if upward { size - 1 - vert } else { vert }
 				let idx = y * size + x
 				if funcs[idx] == 0 as U8 && bitPos < totalBits {
@@ -301,7 +315,7 @@ fun TestExtractCodewords(m: BitMatrix, mask: I64, funcs: List[U8]) -> List[U8] {
 					if bit {
 						let bi = bitPos / 8
 						let old = out[bi] as I64
-						out.Set(bi, (old | 0x80 >> bitPos % 8) as U8)
+						out.Set(bi, (old | (0x80 >> (bitPos % 8))) as U8)
 					}
 					bitPos += 1
 				}
@@ -353,13 +367,17 @@ fun TestVerifyBlocks(version: I64, levelIdx: I64, codewords: List[U8]) -> Bool {
 		}
 		i += 1
 	}
-	if pos != raw { return false }
+	if pos != raw {
+		return false
+	}
 	j = 0
 	for j < numBlocks {
 		let blen = baseLen + (if j < numShort { 0 } else { 1 })
 		let full = blen + ecLen
 		let slice = blocks[j].AsSlice()[0..full]
-		if !RsVerifySyndromes(slice, ecLen) { return false }
+		if !RsVerifySyndromes(slice, ecLen) {
+			return false
+		}
 		j += 1
 	}
 	true
@@ -367,12 +385,214 @@ fun TestVerifyBlocks(version: I64, levelIdx: I64, codewords: List[U8]) -> Bool {
 
 /// Full structural + format/version BCH + RS syndrome verification for one encoded matrix.
 pub fun TestVerifyMatrixRS(m: BitMatrix) -> Bool {
-	if !TestVerifyStructure(m) { return false }
+	if !TestVerifyStructure(m) {
+		return false
+	}
 	let fmt = TestReadFormat(m)
-	if !fmt.2 { return false }
+	if !fmt.2 {
+		return false
+	}
 	let funcs = TestBuildFuncMap(m.Version())
 	let code = TestExtractCodewords(m, fmt.1, funcs)
 	TestVerifyBlocks(m.Version(), fmt.0, code)
+}
+
+fun TestReadBits(data: List[U8], bitPos: I64, count: I64) -> I64 {
+	var val: I64 = 0
+	var i: I64 = 0
+	for i < count {
+		let p = bitPos + i
+		let b = ((data[p / 8] as I64) >> (7 - p % 8)) & 1
+		val = (val << 1) | b
+		i += 1
+	}
+	val
+}
+
+fun TestDeinterleaveData(version: I64, levelIdx: I64, codewords: List[U8]) -> ?List[U8] {
+	let raw = TotalCodewords(version)
+	let numBlocks = EcBlockCount(version, levelIdx)
+	let ecLen = EcCodewordsPerBlock(version, levelIdx)
+	let baseLen = raw / numBlocks - ecLen
+	let numShort = numBlocks - raw % numBlocks
+	let blocks = List[List[U8]].New()
+	var j: I64 = 0
+	for j < numBlocks {
+		let blen = baseLen + (if j < numShort { 0 } else { 1 })
+		blocks.Push(TestZeroBytes(blen + ecLen))
+		j += 1
+	}
+	var pos: I64 = 0
+	var i: I64 = 0
+	for i <= baseLen {
+		j = 0
+		for j < numBlocks {
+			let blen = baseLen + (if j < numShort { 0 } else { 1 })
+			if i < blen {
+				blocks[j].Set(i, codewords[pos])
+				pos += 1
+			}
+			j += 1
+		}
+		i += 1
+	}
+	i = 0
+	for i < ecLen {
+		j = 0
+		for j < numBlocks {
+			let blen = baseLen + (if j < numShort { 0 } else { 1 })
+			blocks[j].Set(blen + i, codewords[pos])
+			pos += 1
+			j += 1
+		}
+		i += 1
+	}
+	if pos != raw {
+		return .None
+	}
+	let dataCap = DataCodewords(version, levelIdx)
+	let dataOut = List[U8].WithCapacity(dataCap)
+	j = 0
+	for j < numBlocks {
+		let blen = baseLen + (if j < numShort { 0 } else { 1 })
+		let full = blen + ecLen
+		if !RsVerifySyndromes(blocks[j].AsSlice()[0..full], ecLen) {
+			return .None
+		}
+		dataOut.AppendSlice(blocks[j].AsSlice()[0..blen])
+		j += 1
+	}
+	.Some(dataOut)
+}
+
+/// Independent full QR matrix decoder for round-trip testing (Numeric / Alphanumeric / Byte).
+pub fun TestDecodeMatrixPayload(m: BitMatrix) -> ?List[U8] {
+	if !TestVerifyStructure(m) {
+		return .None
+	}
+	let fmt = TestReadFormat(m)
+	if !fmt.2 {
+		return .None
+	}
+	let version = m.Version()
+	let funcs = TestBuildFuncMap(version)
+	let code = TestExtractCodewords(m, fmt.1, funcs)
+	let data = match TestDeinterleaveData(version, fmt.0, code) {
+		.Some(d) => d
+		.None => return .None
+	}
+	let totalBits = data.Len() * 8
+	if totalBits < 4 {
+		return .None
+	}
+	let modeBits = TestReadBits(data, 0, 4)
+	var bitPos: I64 = 4
+	let alnumTable = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:".Bytes()
+	if modeBits == 1 {
+		let countBits = if version <= 9 {
+			10
+		} else if version <= 26 {
+			12
+		} else {
+			14
+		}
+		if bitPos + countBits > totalBits {
+			return .None
+		}
+		let count = TestReadBits(data, bitPos, countBits)
+		bitPos += countBits
+		let out = List[U8].WithCapacity(count)
+		var rem = count
+		for rem >= 3 {
+			if bitPos + 10 > totalBits {
+				return .None
+			}
+			let v = TestReadBits(data, bitPos, 10)
+			bitPos += 10
+			out.Push((b'0' as I64 + v / 100) as U8)
+			out.Push((b'0' as I64 + v / 10 % 10) as U8)
+			out.Push((b'0' as I64 + v % 10) as U8)
+			rem -= 3
+		}
+		if rem == 2 {
+			if bitPos + 7 > totalBits {
+				return .None
+			}
+			let v = TestReadBits(data, bitPos, 7)
+			bitPos += 7
+			out.Push((b'0' as I64 + v / 10) as U8)
+			out.Push((b'0' as I64 + v % 10) as U8)
+		} else if rem == 1 {
+			if bitPos + 4 > totalBits {
+				return .None
+			}
+			let v = TestReadBits(data, bitPos, 4)
+			bitPos += 4
+			out.Push((b'0' as I64 + v) as U8)
+		}
+		return .Some(out)
+	}
+	if modeBits == 2 {
+		let countBits = if version <= 9 {
+			9
+		} else if version <= 26 {
+			11
+		} else {
+			13
+		}
+		if bitPos + countBits > totalBits {
+			return .None
+		}
+		let count = TestReadBits(data, bitPos, countBits)
+		bitPos += countBits
+		let out = List[U8].WithCapacity(count)
+		var rem = count
+		for rem >= 2 {
+			if bitPos + 11 > totalBits {
+				return .None
+			}
+			let v = TestReadBits(data, bitPos, 11)
+			bitPos += 11
+			if v >= 45 * 45 {
+				return .None
+			}
+			out.Push(alnumTable[v / 45])
+			out.Push(alnumTable[v % 45])
+			rem -= 2
+		}
+		if rem == 1 {
+			if bitPos + 6 > totalBits {
+				return .None
+			}
+			let v = TestReadBits(data, bitPos, 6)
+			bitPos += 6
+			if v >= 45 {
+				return .None
+			}
+			out.Push(alnumTable[v])
+		}
+		return .Some(out)
+	}
+	if modeBits == 4 {
+		let countBits = if version <= 9 { 8 } else { 16 }
+		if bitPos + countBits > totalBits {
+			return .None
+		}
+		let count = TestReadBits(data, bitPos, countBits)
+		bitPos += countBits
+		if bitPos + count * 8 > totalBits {
+			return .None
+		}
+		let out = List[U8].WithCapacity(count)
+		var i: I64 = 0
+		for i < count {
+			out.Push(TestReadBits(data, bitPos, 8) as U8)
+			bitPos += 8
+			i += 1
+		}
+		return .Some(out)
+	}
+	.None
 }
 
 fun TestMatrixRows(m: BitMatrix) -> String {

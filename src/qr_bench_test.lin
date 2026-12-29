@@ -50,7 +50,7 @@ fun BenchEncodeQrV4Medium(b: ^testing.Bench) {
 	b.SetBytes(48)
 	let counter: List[I64] = [0]
 	let sink: List[I64] = [0]
-	b.Iter(() => {
+	b.Iter { =>
 		let idx = counter[0] % 4
 		let pl = payloads[idx]
 		let m = match EncodeQr(pl.AsSlice(), opts) {
@@ -61,7 +61,7 @@ fun BenchEncodeQrV4Medium(b: ^testing.Bench) {
 		b.Keep(m.Size() + m.Mask() + dark)
 		sink.Set(0, sink[0] + m.Size() + m.Mask() + dark)
 		counter.Set(0, counter[0] + 1)
-	})
+	}
 	if sink[0] <= 0 {
 		panic "bench EncodeQrV4Medium sink was not consumed"
 	}
@@ -80,7 +80,7 @@ fun BenchEncodeQrV10High(b: ^testing.Bench) {
 	b.SetBytes(110)
 	let counter: List[I64] = [0]
 	let sink: List[I64] = [0]
-	b.Iter(() => {
+	b.Iter { =>
 		let idx = counter[0] % 4
 		let pl = payloads[idx]
 		let m = match EncodeQr(pl.AsSlice(), opts) {
@@ -91,7 +91,7 @@ fun BenchEncodeQrV10High(b: ^testing.Bench) {
 		b.Keep(m.Size() + m.Mask() + dark)
 		sink.Set(0, sink[0] + m.Size() + m.Mask() + dark)
 		counter.Set(0, counter[0] + 1)
-	})
+	}
 	if sink[0] <= 0 {
 		panic "bench EncodeQrV10High sink was not consumed"
 	}
@@ -100,12 +100,14 @@ fun BenchEncodeQrV10High(b: ^testing.Bench) {
 
 @Bench
 fun BenchEncodeCode128(b: ^testing.Bench) {
-	let texts: List[String] = ["1234567890", "HELLO-WORLD-128", "LIN-COMMUNITY-QR", "9876543210987654"]
+	let texts: List[String] = [
+		"1234567890", "HELLO-WORLD-128", "LIN-COMMUNITY-QR", "9876543210987654",
+	]
 	let totalChars: I64 = 10 + 15 + 16 + 16
 	b.SetBytes(totalChars / 4)
 	let counter: List[I64] = [0]
 	let sink: List[I64] = [0]
-	b.Iter(() => {
+	b.Iter { =>
 		let idx = counter[0] % 4
 		let text = texts[idx]
 		let bars = match EncodeCode128(text) {
@@ -116,7 +118,7 @@ fun BenchEncodeCode128(b: ^testing.Bench) {
 		b.Keep(bars.width + bars.checksum + sample)
 		sink.Set(0, sink[0] + bars.width + bars.checksum + sample)
 		counter.Set(0, counter[0] + 1)
-	})
+	}
 	if sink[0] <= 0 {
 		panic "bench EncodeCode128 sink was not consumed"
 	}
@@ -148,7 +150,7 @@ fun BenchQrToRgbaScale4(b: ^testing.Bench) {
 	b.SetBytes(dim * dim * 4)
 	let counter: List[I64] = [0]
 	let sink: List[I64] = [0]
-	b.Iter(() => {
+	b.Iter { =>
 		let idx = counter[0] % 4
 		let m = matrices[idx]
 		let rgba = match ToRgba(m, 4, 4, 0x000000FF as U32, 0xFFFFFFFF as U32) {
@@ -160,7 +162,7 @@ fun BenchQrToRgbaScale4(b: ^testing.Bench) {
 		b.Keep(rgba.Len() + first + last)
 		sink.Set(0, sink[0] + rgba.Len() + first + last)
 		counter.Set(0, counter[0] + 1)
-	})
+	}
 	if sink[0] <= 0 {
 		panic "bench QrToRgbaScale4 sink was not consumed"
 	}

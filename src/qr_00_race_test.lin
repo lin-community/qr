@@ -80,5 +80,8 @@ fun TestConcurrent4CoroutineQrRace(t: ^testing.Test) {
 			allOk = false
 		}
 	}
-	t.Assert(allOk, "4 concurrent workers generated/verified different QR versions, Code128, and RGBA without races or errors")
+	t.Assert(
+		allOk,
+		"4 concurrent workers generated/verified different QR versions, Code128, and RGBA without races or errors",
+	)
 }

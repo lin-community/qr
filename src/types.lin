@@ -112,7 +112,9 @@ def BitMatrix {
 	/// Returns `true` when module `(x, y)` is dark; out-of-bounds coordinates are light (`false`).
 	@NoGC
 	pub fun Get(self, x: I64, y: I64) -> Bool {
-		if x < 0 || y < 0 || x >= self.size || y >= self.size { return false }
+		if x < 0 || y < 0 || x >= self.size || y >= self.size {
+			return false
+		}
 		self.bits[y * self.size + x] != 0 as U8
 	}
 
@@ -142,13 +144,8 @@ def BitMatrix {
 
 	/// Returns a row-major copy of the module bitmap (`1` = dark, `0` = light).
 	pub fun ToBytes(self) -> List[U8] {
-		let n = self.bits.Len()
-		let out = List[U8].WithCapacity(n)
-		var i: I64 = 0
-		for i < n {
-			out.Push(self.bits[i])
-			i += 1
-		}
+		let out = List[U8].WithCapacity(self.bits.Len())
+		out.AppendSlice(self.bits.AsSlice())
 		out
 	}
 }

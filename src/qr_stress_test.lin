@@ -16,17 +16,19 @@ def StressRng {
 		if x == 0 as U64 {
 			x = 0x9E3779B97F4A7C15 as U64
 		}
-		x = x ^ x << 13 as U64
-		x = x ^ x >> 7 as U64
-		x = x ^ x << 17 as U64
+		x = x ^ (x << (13 as U64))
+		x = x ^ (x >> (7 as U64))
+		x = x ^ (x << (17 as U64))
 		self.state = x
 		x
 	}
 
 	fun Range(var self, n: I64) -> I64 {
-		if n <= 1 { return 0 }
+		if n <= 1 {
+			return 0
+		}
 		let v = self.Next()
-		((v >> 16 as U64) % n as U64) as I64
+		((v >> (16 as U64)) % n as U64) as I64
 	}
 }
 
@@ -68,7 +70,8 @@ fun TestAll160VersionLevelMatrices(t: ^testing.Test) {
 					return
 				}
 			}
-			if m.Version() != v || m.Size() != v * 4 + 17 || m.EcLevel().ToString() != lv.ToString() || m.Mask() != mask {
+			if m.Version() != v || m.Size() != v * 4 + 17 ||
+					m.EcLevel().ToString() != lv.ToString() || m.Mask() != mask {
 				t.Fail("metadata mismatch for v=" + v.ToString() + " level=" + lv.ToString())
 				return
 			}

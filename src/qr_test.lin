@@ -29,7 +29,15 @@ fun JoinRows(rows: Slice[String]) -> String {
 	sb.Build()
 }
 
-fun AssertGolden(t: ^testing.Test, m: BitMatrix, rows: Slice[String], version: I64, level: EcLevel, mask: I64, label: String) {
+fun AssertGolden(
+	t: ^testing.Test,
+	m: BitMatrix,
+	rows: Slice[String],
+	version: I64,
+	level: EcLevel,
+	mask: I64,
+	label: String,
+) {
 	t.Equal(m.Version(), version, label + " version")
 	t.Equal(m.Size(), version * 4 + 17, label + " size")
 	t.Equal(m.Mask(), mask, label + " mask")
@@ -186,7 +194,11 @@ fun TestRenderersAndBudgets(t: ^testing.Test) {
 	t.Equal(rgba[lightOff], 255 as U8, "light module after finder")
 	let darkModules = CountDark(m)
 	t.Equal(CountColorPixels(rgba, 0 as U8, 0 as U8, 0 as U8, 255 as U8), darkModules * 16, "dark pixel count")
-	t.Equal(CountColorPixels(rgba, 255 as U8, 255 as U8, 255 as U8, 255 as U8), dim * dim - darkModules * 16, "light pixel count")
+	t.Equal(
+		CountColorPixels(rgba, 255 as U8, 255 as U8, 255 as U8, 255 as U8),
+		dim * dim - darkModules * 16,
+		"light pixel count",
+	)
 
 	// Method form resolves to the same renderer.
 	let rgbaMethod = t.AssertOk(m.ToRgba(4, 4, 0x000000FF as U32, 0xFFFFFFFF as U32))
@@ -197,20 +209,20 @@ fun TestRenderersAndBudgets(t: ^testing.Test) {
 	let svg = t.AssertOk(ToSvg(m, 3, 2, "#102030", "#f0f0f0"))
 	t.Assert(svg.StartsWith("<svg "), "SVG header")
 	t.Assert(svg.EndsWith("</svg>"), "SVG closing tag")
-	match svg.IndexOf("width=\"75\" height=\"75\" viewBox=\"0 0 75 75\"") {
+	match svg.IndexOf(#"width="75" height="75" viewBox="0 0 75 75""#) {
 		.Some(_) => {}
 		.None => t.Fail("SVG dimensions/viewBox mismatch")
 	}
-	match svg.IndexOf("fill=\"#f0f0f0\"") {
+	match svg.IndexOf(##"fill="#f0f0f0""##) {
 		.Some(_) => {}
 		.None => t.Fail("SVG missing background fill")
 	}
-	match svg.IndexOf("fill=\"#102030\"") {
+	match svg.IndexOf(##"fill="#102030""##) {
 		.Some(_) => {}
 		.None => t.Fail("SVG missing foreground fill")
 	}
 	let svg2 = t.AssertOk(m.ToSvg(2, 1, "000000", "FFFFFF"))
-	match svg2.IndexOf("fill=\"#FFFFFF\"") {
+	match svg2.IndexOf(##"fill="#FFFFFF""##) {
 		.Some(_) => {}
 		.None => t.Fail("SVG should normalize RRGGBB without '#'")
 	}
@@ -247,14 +259,24 @@ fun TestAdversarialInputsAndLimits(t: ^testing.Test) {
 		medium.Push(b'x')
 		i += 1
 	}
-	AssertQrErr(t, EncodeQr(medium.AsSlice(), QrOptions{ ecLevel: .M; version: 1 }), .DataTooLarge, "payload too large for V1")
+	AssertQrErr(
+		t,
+		EncodeQr(medium.AsSlice(), QrOptions{ ecLevel: .M; version: 1 }),
+		.DataTooLarge,
+		"payload too large for V1",
+	)
 	AssertQrErr(t, EncodeQr(medium.AsSlice(), QrOptions{ version: -1 }), .InvalidVersion, "negative version")
 	AssertQrErr(t, EncodeQr(medium.AsSlice(), QrOptions{ version: 41 }), .InvalidVersion, "version 41")
 	AssertQrErr(t, EncodeQr(medium.AsSlice(), QrOptions{ mask: -2 }), .InvalidMask, "mask -2")
 	AssertQrErr(t, EncodeQr(medium.AsSlice(), QrOptions{ mask: 8 }), .InvalidMask, "mask 8")
 	// Mode mismatches.
 	AssertQrErr(t, EncodeQr("12A".Bytes(), QrOptions{ mode: .Numeric }), .InvalidMode, "non-digit numeric mode")
-	AssertQrErr(t, EncodeQr("abc".Bytes(), QrOptions{ mode: .Alphanumeric }), .InvalidMode, "lowercase alphanumeric mode")
+	AssertQrErr(
+		t,
+		EncodeQr("abc".Bytes(), QrOptions{ mode: .Alphanumeric }),
+		.InvalidMode,
+		"lowercase alphanumeric mode",
+	)
 	// Invalid UTF-8 sequences.
 	let b1: Array[U8, 2] = [0xFF as U8, 0xFE as U8]
 	let s1 = b1.AsSlice()
@@ -336,7 +358,11 @@ fun TestOptionsMetadataAndModes(t: ^testing.Test) {
 
 @Test
 fun TestAutoMaskChoosesMinimumPenalty(t: ^testing.Test) {
-	let data: Slice[String] = ["HELLO WORLD", "https://lin-lang.dev/qr/v4/payload?x=123456", "01234567"]
+	let data: Slice[String] = [
+		"HELLO WORLD",
+		"https://lin-lang.dev/qr/v4/payload?x=123456",
+		"01234567",
+	]
 	var d: I64 = 0
 	for d < data.Len() {
 		let text = data[d]
@@ -358,4 +384,147 @@ fun TestAutoMaskChoosesMinimumPenalty(t: ^testing.Test) {
 		t.Equal(auto.Mask(), bestMask, "auto mask must select first minimum penalty for sample " + d.ToString())
 		d += 1
 	}
+}
+
+fun MakeRepeatedBytes(b: U8, n: I64) -> List[U8] {
+	let out = List[U8].WithCapacity(n)
+	var i: I64 = 0
+	for i < n {
+		out.Push(b)
+		i += 1
+	}
+	out
+}
+
+fun BytesEqSlice(a: List[U8], b: Slice[U8]) -> Bool {
+	if a.Len() != b.Len() {
+		return false
+	}
+	var i: I64 = 0
+	for i < a.Len() {
+		if a[i] != b[i] {
+			return false
+		}
+		i += 1
+	}
+	true
+}
+
+@Test
+fun TestDecodeRoundTripAndVersion40AndUtf8Boundaries(t: ^testing.Test) {
+	// 1. Full encode -> matrix decode round-trip across Numeric, Alphanumeric, and UTF-8 Byte modes.
+	let samples: Slice[String] = [
+		"0",
+		"42",
+		"01234567890123456789",
+		"HELLO WORLD",
+		"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:",
+		"café αβγ 你好世界 🚀😀",
+	]
+	var si: I64 = 0
+	for si < samples.Len() {
+		let s = samples[si]
+		var mask: I64 = 0
+		for mask < 8 {
+			let m = t.AssertOk(EncodeQr(s.Bytes(), QrOptions{ ecLevel: .M; mask: mask }))
+			let dec = t.AssertSome(TestDecodeMatrixPayload(m))
+			t.Assert(BytesEqSlice(dec, s.Bytes()), "decoded payload must match original for mask " + mask.ToString())
+			mask += 1
+		}
+		si += 1
+	}
+
+	// 2. Exact Version 40 capacity boundaries across all 4 EC levels (Byte) + Numeric & Alphanumeric.
+	let v40ByteCaps: Slice[I64] = [2953, 2331, 1663, 1273]
+	let levels: Slice[EcLevel] = [.L, .M, .Q, .H]
+	var li: I64 = 0
+	for li < 4 {
+		let cap = v40ByteCaps[li]
+		let lv = levels[li]
+		let exact = MakeRepeatedBytes(b'a', cap)
+		let m = t.AssertOk(EncodeQr(exact.AsSlice(), QrOptions{ ecLevel: lv; mode: .Byte }))
+		t.Equal(m.Version(), 40 as I64, "exact V40 byte capacity must select version 40")
+		t.Equal(m.Size(), 177 as I64, "V40 matrix side length must be 177")
+		let dec = t.AssertSome(TestDecodeMatrixPayload(m))
+		t.Assert(BytesEqSlice(dec, exact.AsSlice()), "V40 byte boundary must decode identically")
+
+		let over = MakeRepeatedBytes(b'a', cap + 1)
+		AssertQrErr(t, EncodeQr(over.AsSlice(), QrOptions{ ecLevel: lv; mode: .Byte }), .DataTooLarge, "V40 byte cap+1")
+		li += 1
+	}
+
+	let v40Num = MakeRepeatedBytes(b'7', 7089)
+	let mNum = t.AssertOk(EncodeQr(v40Num.AsSlice(), QrOptions{ ecLevel: .L; mode: .Numeric }))
+	t.Equal(mNum.Version(), 40 as I64, "7089 digits must fit V40-L")
+	let decNum = t.AssertSome(TestDecodeMatrixPayload(mNum))
+	t.Assert(BytesEqSlice(decNum, v40Num.AsSlice()), "V40-L 7089-digit payload must round-trip")
+	AssertQrErr(
+		t,
+		EncodeQr(MakeRepeatedBytes(b'7', 7090).AsSlice(), QrOptions{ ecLevel: .L; mode: .Numeric }),
+		.DataTooLarge,
+		"7090 digits exceeds V40-L",
+	)
+
+	let v40Alnum = MakeRepeatedBytes(b'A', 4296)
+	let mAlnum = t.AssertOk(EncodeQr(v40Alnum.AsSlice(), QrOptions{ ecLevel: .L; mode: .Alphanumeric }))
+	t.Equal(mAlnum.Version(), 40 as I64, "4296 alnum chars must fit V40-L")
+	let decAlnum = t.AssertSome(TestDecodeMatrixPayload(mAlnum))
+	t.Assert(BytesEqSlice(decAlnum, v40Alnum.AsSlice()), "V40-L 4296-char alphanumeric payload must round-trip")
+	AssertQrErr(
+		t,
+		EncodeQr(MakeRepeatedBytes(b'A', 4297).AsSlice(), QrOptions{ ecLevel: .L; mode: .Alphanumeric }),
+		.DataTooLarge,
+		"4297 alnum chars exceeds V40-L",
+	)
+
+	// 3. Version transition boundaries (V6->V7 version BCH, V9->V10 count-bits shift, V26->V27 count-bits shift).
+	let transitions: Slice[I64] = [6, 7, 9, 10, 26, 27]
+	var ti: I64 = 0
+	for ti < transitions.Len() {
+		let v = transitions[ti]
+		let payload = "BOUNDARY-CHECK-V" + v.ToString()
+		let m = t.AssertOk(EncodeQr(payload.Bytes(), QrOptions{ ecLevel: .Q; version: v }))
+		let dec = t.AssertSome(TestDecodeMatrixPayload(m))
+		t.Assert(BytesEqSlice(dec, payload.Bytes()), "transition version " + v.ToString() + " round-trip")
+		ti += 1
+	}
+
+	// 4. Strict UTF-8 boundary acceptance & rejection (U+007F, U+0080, U+07FF, U+0800, U+D7FF, U+E000, U+10000, U+10FFFF).
+	let validUtf8: Array[U8, 22] = [
+		0x7Fu8, 0xC2u8, 0x80u8, 0xDFu8, 0xBFu8, 0xE0u8, 0xA0u8, 0x80u8, 0xEDu8, 0x9Fu8, 0xBFu8,
+		0xEEu8, 0x80u8, 0x80u8, 0xF0u8, 0x90u8, 0x80u8, 0x80u8, 0xF4u8, 0x8Fu8, 0xBFu8, 0xBFu8,
+	]
+	let mUtf8 = t.AssertOk(EncodeQr(validUtf8.AsSlice(), QrOptions{ ecLevel: .M; mode: .Byte }))
+	let decUtf8 = t.AssertSome(TestDecodeMatrixPayload(mUtf8))
+	t.Assert(BytesEqSlice(decUtf8, validUtf8.AsSlice()), "all UTF-8 boundary codepoints must round-trip")
+
+	let overlong3: Array[U8, 3] = [0xE0u8, 0x9Fu8, 0xBFu8]
+	AssertQrErr(t, EncodeQr(overlong3.AsSlice(), QrOptions.Default()), .InvalidUtf8, "3-byte overlong UTF-8")
+	let overlong4: Array[U8, 4] = [0xF0u8, 0x8Fu8, 0xBFu8, 0xBFu8]
+	AssertQrErr(t, EncodeQr(overlong4.AsSlice(), QrOptions.Default()), .InvalidUtf8, "4-byte overlong UTF-8")
+	let aboveMax: Array[U8, 4] = [0xF4u8, 0x90u8, 0x80u8, 0x80u8]
+	AssertQrErr(t, EncodeQr(aboveMax.AsSlice(), QrOptions.Default()), .InvalidUtf8, "above U+10FFFF UTF-8")
+
+	// 5. Reed-Solomon negative syndrome test: flipping any single codeword byte breaks syndromes.
+	let rsData: Array[U8, 16] = [
+		1u8, 2u8, 3u8, 4u8, 5u8, 6u8, 7u8, 8u8, 9u8, 10u8, 11u8, 12u8, 13u8, 14u8, 15u8, 16u8,
+	]
+	let rsParity = RsEncode(rsData.AsSlice(), 10)
+	let rsBlock = List[U8].WithCapacity(26)
+	rsBlock.AppendSlice(rsData.AsSlice())
+	rsBlock.AppendSlice(rsParity.AsSlice())
+	t.Assert(RsVerifySyndromes(rsBlock.AsSlice(), 10), "valid RS block must have zero syndromes")
+	rsBlock.Set(7, rsBlock[7] ^ 0x40u8)
+	t.Assert(!RsVerifySyndromes(rsBlock.AsSlice(), 10), "corrupted RS data byte must fail syndrome check")
+	rsBlock.Set(7, rsBlock[7] ^ 0x40u8)
+	rsBlock.Set(22, rsBlock[22] ^ 0x01u8)
+	t.Assert(!RsVerifySyndromes(rsBlock.AsSlice(), 10), "corrupted RS parity byte must fail syndrome check")
+
+	// 6. BitMatrix.ToBytes defensive copy check.
+	let mCopy = t.AssertOk(EncodeQrText("COPY-CHECK", .L))
+	let bytesCopy = mCopy.ToBytes()
+	t.Equal(bytesCopy.Len(), mCopy.Size() * mCopy.Size())
+	let orig0 = mCopy.Get(0, 0)
+	bytesCopy.Set(0, if orig0 { 0u8 } else { 1u8 })
+	t.Equal(mCopy.Get(0, 0), orig0, "mutating ToBytes snapshot must not mutate BitMatrix")
 }
